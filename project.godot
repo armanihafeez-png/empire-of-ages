@@ -1,9 +1,9 @@
 config_version=5
 [application]
-config/name="Empire of Ages"
-run/main_scene="res://main.tscn"
+config/name="Empire of Ages - First Contact"
+run/main_scene="res://first_contact/world.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/version="0.1.0"
+config/version="0.2.0"
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
