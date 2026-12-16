@@ -33,6 +33,18 @@ try:
         page.keyboard.press("Tab")
         page.wait_for_timeout(2500)
         page.screenshot(path=str(out/"03-human-infantry.png"),timeout=60000)
+        page.keyboard.press("v")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(out/"04-vanguard-inspection.png"),timeout=60000)
+        assert any("VANGUARD_INSPECTION" in m for m in messages),"Vanguard inspection did not open"
+        page.keyboard.down("e")
+        page.wait_for_timeout(1000)
+        page.keyboard.up("e")
+        page.wait_for_timeout(1000)
+        page.screenshot(path=str(out/"05-vanguard-rotated.png"),timeout=60000)
+        assert any("VANGUARD_TEXTURED_MODEL_LOADED" in m or "VANGUARD_PLACEHOLDER_ACTIVE" in m for m in messages),"Missing asset provenance"
+        if Path("first_contact/models/vanguard_mk1.glb").exists():
+            assert any("VANGUARD_TEXTURED_MODEL_LOADED" in m for m in messages),"Actual asset missing in export"
         for f in out.glob("*.png"):
             im=Image.open(f).convert("RGB").resize((128,72))
             assert len(im.getcolors(10000) or [])>100, f"Blank/low diversity frame {f}"

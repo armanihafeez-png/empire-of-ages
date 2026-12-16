@@ -2,6 +2,7 @@ extends Node3D
 const Terrain=preload("res://first_contact/terrain.gd")
 const Assets=preload("res://first_contact/assets.gd")
 const MapView=preload("res://first_contact/minimap.gd")
+const ModelLoader=preload("res://first_contact/model_loader.gd")
 var land
 var kit
 var entities=[]
@@ -68,6 +69,14 @@ func _ready():
 		assert(entities.size()==10)
 		assert(land.get_child_count()>=6)
 		assert(camera.current)
+		var fixture=Node3D.new()
+		add_child(fixture)
+		assert(ModelLoader.load_into(fixture,"res://tests/fixture.glb",2.35))
+		assert(fixture.get_meta("imported_height")==2.35)
+		fixture.queue_free()
+		print("GLB_IMPORT_FIXTURE_OK")
+		if ResourceLoader.exists(ModelLoader.VANGUARD,"PackedScene"):
+			assert(entities[2].node.has_meta("imported_asset"))
 		select_entity(1)
 		assert(selected==1)
 		var old=entities[1].node.position
@@ -122,11 +131,22 @@ func add_entity(name,kind,owner,p,desc,health,attack,defense):
 				if owner==0: kit.human_soldier(root,offset)
 				else: kit.alien_soldier(root,offset)
 		"elite":
-			root=kit.human_soldier(self,p,true) if owner==0 else kit.alien_soldier(self,p,true)
+			if owner==0:
+				root=Node3D.new()
+				root.position=p
+				add_child(root)
+				if ModelLoader.load_into(root,ModelLoader.VANGUARD,2.35):
+					print("VANGUARD_TEXTURED_MODEL_LOADED")
+				else:
+					root.queue_free()
+					root=kit.human_soldier(self,p,true)
+					print("VANGUARD_PLACEHOLDER_ACTIVE")
+			else:
+				root=kit.alien_soldier(self,p,true)
 		"tank": root=kit.tank(self,p,owner==1)
 		"air": root=kit.aircraft(self,p,owner==1)
 	root.rotation.y=PI/2.0 if owner==0 else -PI/2.0
-	kit.consolidate(root)
+	if not root.has_meta("imported_asset"): kit.consolidate(root)
 	entities.append({"name":name,"kind":kind,"faction":owner,"node":root,"desc":desc,"health":health,"attack":attack,"defense":defense,"moves":2,"target":p})
 	if kind in ["colony","elite"]:
 		var l=Label3D.new()
@@ -178,6 +198,7 @@ func _process(dt):
 	for e in entities:
 		var n=e.node
 		var delta=e.target-n.position
+		ModelLoader.set_motion(n,delta.length()>0.03)
 		if delta.length()>0.03:
 			if Vector2(delta.x,delta.z).length()>0.05: n.rotation.y=atan2(delta.x,delta.z)
 			var next=n.position.move_toward(e.target,dt*7.0)
@@ -277,6 +298,7 @@ func _unhandled_input(event):
 			KEY_ENTER: advance()
 			KEY_TAB: next_unit()
 			KEY_F: focus_selected()
+			KEY_V: inspect_vanguard()
 			KEY_F1: toggle_quality()
 			KEY_ESCAPE: moving=false
 
@@ -293,6 +315,13 @@ func next_unit():
 			select_entity(i)
 			focus_selected()
 			return
+
+func inspect_vanguard():
+	select_entity(2)
+	target_focus=entities[2].node.position+Vector3.UP*1.2
+	target_zoom=5.8
+	target_yaw=-0.65
+	print("VANGUARD_INSPECTION")
 
 func focus_selected():
 	if selected>=0:
@@ -397,6 +426,7 @@ func build_hud():
 	nav.add_child(nav_sp)
 	button(nav,"Overview",overview)
 	button(nav,"Inspect",focus_selected)
+	button(nav,"Vanguard [V]",inspect_vanguard)
 	button(nav,"Switch faction",switch_faction)
 	button(nav,"Graphics [F1]",toggle_quality)
 	var right=panel(root_ui,Rect2(1004,100,262,300))
@@ -442,5 +472,7 @@ func update_hud():
 	if selected<0: return
 	var e=entities[selected]
 	info.text="%s\n%s\n\n%s" % [e.name.to_upper(),"UCC" if e.faction==0 else "CONCLAVE",e.desc]
+	if e.name=="Vanguard Commando":
+		info.text+="\n\n"+("Imported textured model" if e.node.has_meta("imported_asset") else "Procedural placeholder — awaiting asset")
 	stats.text="HP %d   ATK %d   DEF %d\nMovement %d/2" % [e.health,e.attack,e.defense,e.moves]
 	move_button.disabled=e.kind=="colony" or e.faction!=faction or e.moves<=0
