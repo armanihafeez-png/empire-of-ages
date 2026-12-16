@@ -7,12 +7,12 @@ var kit
 var entities=[]
 var camera:Camera3D
 var sun:DirectionalLight3D
-var focus=Vector3(-4,2,4)
-var target_focus=Vector3(-4,2,4)
+var focus=Vector3(1,2,-3)
+var target_focus=Vector3(1,2,-3)
 var yaw=0.18
 var target_yaw=0.18
-var zoom=56.0
-var target_zoom=56.0
+var zoom=67.0
+var target_zoom=67.0
 var drag=false
 var elapsed=0.0
 var selected=-1
@@ -47,6 +47,8 @@ func _ready():
 	kit=Assets.new()
 	add_child(kit)
 	build_forces()
+	for h in kit.hover_nodes: kit.consolidate(h.node)
+	for r in kit.rotators: kit.consolidate(r)
 	camera=Camera3D.new()
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	camera.near=0.2
@@ -90,17 +92,19 @@ func setup_lighting():
 	e.background_mode=Environment.BG_SKY
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color("bccbdf")
-	e.ambient_light_energy=0.72
-	e.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	e.ambient_light_energy=0.30
+	e.ambient_light_sky_contribution=0.0
+	e.reflected_light_source=Environment.REFLECTED_SOURCE_DISABLED
+	e.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	e.fog_enabled=true
 	e.fog_light_color=Color("a9b5c2")
 	e.fog_density=0.0015
 	env.environment=e
 	add_child(env)
 	sun=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-53,-44,0)
+	sun.rotation_degrees=Vector3(-35,-50,0)
 	sun.light_color=Color("ffe4b4")
-	sun.light_energy=1.25
+	sun.light_energy=0.62
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=150.0
 	add_child(sun)
@@ -123,6 +127,7 @@ func add_entity(name,kind,owner,p,desc,health,attack,defense):
 		"tank": root=kit.tank(self,p,owner==1)
 		"air": root=kit.aircraft(self,p,owner==1)
 	root.rotation.y=PI/2.0 if owner==0 else -PI/2.0
+	kit.consolidate(root)
 	entities.append({"name":name,"kind":kind,"faction":owner,"node":root,"desc":desc,"health":health,"attack":attack,"defense":defense,"moves":2,"target":p})
 	if kind in ["colony","elite"]:
 		var l=Label3D.new()
@@ -148,7 +153,7 @@ func build_forces():
 	add_entity("Phase harrier","air",1,land.point(25,-19),"Violet energy propulsion • atmospheric strike craft.",240,75,40)
 
 func update_camera():
-	camera.position=focus+Vector3(sin(yaw)*75.0,78.0,cos(yaw)*75.0)
+	camera.position=focus+Vector3(sin(yaw)*85.0,62.0,cos(yaw)*85.0)
 	camera.look_at(focus,Vector3.UP)
 	camera.size=zoom
 
@@ -297,8 +302,8 @@ func focus_selected():
 		target_zoom=22.0 if entities[selected].kind=="colony" else 13.0
 
 func overview():
-	target_focus=Vector3(-4,2,4)
-	target_zoom=56.0
+	target_focus=Vector3(1,2,-3)
+	target_zoom=67.0
 	target_yaw=0.18
 
 func switch_faction():

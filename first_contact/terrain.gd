@@ -13,7 +13,7 @@ var falls: ShaderMaterial
 func _init():
 	noise.seed = 32127
 	noise.frequency = 0.062
-	noise.fractal_octaves = 4
+	noise.fractal_octaves = 3
 	rng.seed = 7933
 
 func river_x(z):
@@ -30,13 +30,16 @@ func height(x,z):
 	var ridge = 15.0*exp(-pow((x+46.0)/13.0,2.0)-pow((z+27.0)/23.0,2.0))
 	ridge += 18.0*exp(-pow((x-43.0)/12.0,2.0)-pow((z+29.0)/17.0,2.0))
 	ridge += 8.0*exp(-pow((x+33.0)/17.0,2.0)-pow((z-36.0)/15.0,2.0))
-	var raw = 2.0 + 3.4*n + ridge + 1.8*sin(x*0.14)*cos(z*0.12)
+	var detail = noise.get_noise_2d(x*2.7+71.0,z*2.7-39.0)
+	var raw = 2.0 + 5.0*n + ridge*(0.83+0.48*detail) + 2.8*sin(x*0.14)*cos(z*0.12)
+	var cliff = 5.8*exp(-pow((z+17.0)/13.0,2.0))*smoothstep(5.0,10.0,absf(x-river_x(z)))*(1.0-smoothstep(12.0,22.0,absf(x-river_x(z))))
+	raw += cliff
 	var d = absf(x-river_x(z))
 	var shore = river_level(z)-0.7 + 0.12*n
-	raw = lerpf(shore,raw,smoothstep(river_width(z)-0.8,river_width(z)+7.5,d))
+	raw = lerpf(shore,raw,smoothstep(river_width(z)-0.8,river_width(z)+3.8,d))
 	for c in [HUMAN,ALIEN]:
 		var dist = Vector2(x,z).distance_to(c)
-		raw = lerpf(2.65 if c==HUMAN else 3.0,raw,smoothstep(10.5,17.0,dist))
+		raw = lerpf(2.65 if c==HUMAN else 3.0,raw,smoothstep(9.0,16.0,dist))
 	return raw
 
 func point(x,z):
@@ -70,13 +73,13 @@ func build():
 func vertex(st,x,z):
 	var y = height(x,z)
 	var normal = normal_at(x,z)
-	var c = Color("76835c").lerp(Color("496c56"),clampf(noise.get_noise_2d(x*1.4,z*1.4)+0.5,0.0,1.0))
+	var c = Color("576b37").lerp(Color("294a38"),clampf(noise.get_noise_2d(x*1.4,z*1.4)+0.5,0.0,1.0))
 	var slope = 1.0-normal.y
-	c = c.lerp(Color("827e76"),smoothstep(0.08,0.45,slope))
-	c = c.lerp(Color("c1b192"),(1.0-smoothstep(0.0,3.5,absf(x-river_x(z))-river_width(z)))*0.8)
-	c = c.lerp(Color("e4e3d9"),smoothstep(9.5,15.5,y))
+	c = c.lerp(Color("5a5651"),smoothstep(0.07,0.37,slope))
+	c = c.lerp(Color("8d7857"),(1.0-smoothstep(0.0,3.5,absf(x-river_x(z))-river_width(z)))*0.8)
+	c = c.lerp(Color("a6aaa4"),smoothstep(9.5,15.5,y))
 	for b in [HUMAN,ALIEN]:
-		c=c.lerp(Color("7d8271"),(1.0-smoothstep(9.0,11.0,Vector2(x,z).distance_to(b)))*0.5)
+		c=c.lerp(Color("525b45"),(1.0-smoothstep(9.0,11.0,Vector2(x,z).distance_to(b)))*0.5)
 	st.set_normal(normal)
 	st.set_color(c)
 	st.add_vertex(Vector3(x,y,z))
@@ -110,7 +113,7 @@ void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz; tint=COLOR; }
 void fragment(){
 	float large=n(wp.xz*0.45);
 	float detail=n(wp.xz*7.0)*0.65+n(wp.xz*18.0)*0.35;
-	ALBEDO=tint.rgb*(0.81+large*0.24+detail*0.15);
+	ALBEDO=tint.rgb*tint.rgb*(0.67+large*0.44+detail*0.32);
 	ROUGHNESS=0.94;
 	SPECULAR=0.18;
 }"""
@@ -153,8 +156,8 @@ void fragment(){
 	float edge=smoothstep(0.37,0.49,abs(UV.x-0.5));
 	float foam=smoothstep(0.58,0.87,ripple);
 	float fall=1.0-smoothstep(1.0,4.0,abs(wp.z+16.4));
-	ALBEDO=mix(vec3(0.025,0.24,0.29),vec3(0.09,0.56,0.56),ripple*0.5+0.5);
-	ALBEDO=mix(ALBEDO,vec3(0.63,0.85,0.79),clamp(edge*0.55+foam*0.24+fall*0.72,0.,0.92));
+	ALBEDO=mix(vec3(0.012,0.085,0.12),vec3(0.025,0.26,0.30),ripple*0.5+0.5);
+	ALBEDO=mix(ALBEDO,vec3(0.28,0.43,0.43),clamp(edge*0.20+foam*0.12+fall*0.45,0.,0.92));
 	ROUGHNESS=0.28; SPECULAR=0.7;
 }"""
 	water=ShaderMaterial.new()
@@ -188,6 +191,7 @@ func build_forest():
 	var trunks=[]
 	var leaves=[]
 	var crowns=[]
+	var upper=[]
 	var stones=[]
 	var crystals=[]
 	for i in range(2100):
@@ -205,8 +209,9 @@ func build_forest():
 			var s=rng.randf_range(0.6,1.35)
 			var b=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*s)
 			trunks.append(Transform3D(b,Vector3(x,h+0.7*s,z)))
-			leaves.append(Transform3D(b,Vector3(x,h+1.5*s,z)))
-			crowns.append(Transform3D(b,Vector3(x,h+2.25*s,z)))
+			leaves.append(Transform3D(b,Vector3(x,h+1.20*s,z)))
+			crowns.append(Transform3D(b,Vector3(x,h+1.80*s,z)))
+			upper.append(Transform3D(b,Vector3(x,h+2.40*s,z)))
 		elif rng.randf()<0.12:
 			stones.append(Transform3D(Basis.from_scale(Vector3(0.35,0.28,0.44)),Vector3(x,h,z)))
 	for spot in [Vector2(-12,-20),Vector2(15,27),Vector2(39,10)]:
@@ -216,8 +221,9 @@ func build_forest():
 			var b=Basis(Vector3.FORWARD,rng.randf_range(-0.3,0.3)).scaled(Vector3.ONE*s)
 			crystals.append(Transform3D(b,point(p.x,p.y)+Vector3.UP*0.65*s))
 	batch(mesh_cylinder(0.065,0.17,1.5,6),mat(Color("514235")),trunks)
-	batch(mesh_cylinder(0.12,0.91,1.7,8),mat(Color("345d49")),leaves)
-	batch(mesh_cylinder(0.0,0.68,1.55,7),mat(Color("578066")),crowns)
+	batch(mesh_cylinder(0.13,0.85,1.55,9),mat(Color("1c3d31")),leaves)
+	batch(mesh_cylinder(0.05,0.66,1.42,8),mat(Color("31513b")),crowns)
+	batch(mesh_cylinder(0.0,0.44,1.22,7),mat(Color("496444")),upper)
 	var rock=SphereMesh.new()
 	rock.radial_segments=7
 	rock.rings=4

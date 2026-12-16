@@ -21,11 +21,11 @@ func material(c,glow=false,metal=0.4):
 	var m=StandardMaterial3D.new()
 	m.albedo_color=c
 	m.metallic=metal
-	m.roughness=0.46 if metal>0.2 else 0.8
+	m.roughness=0.68 if metal>0.2 else 0.88
 	if glow:
 		m.emission_enabled=true
 		m.emission=c
-		m.emission_energy_multiplier=1.8
+		m.emission_energy_multiplier=0.75
 	mats[key]=m
 	return m
 
@@ -42,9 +42,7 @@ func part(root,mesh,pos,c,rot=Vector3.ZERO,glow=false):
 func box(root,p,s,c,rot=Vector3.ZERO,glow=false):
 	var k="b"+str(s)
 	if not meshes.has(k):
-		var m=BoxMesh.new()
-		m.size=s
-		meshes[k]=m
+		meshes[k]=chamfer_mesh(s)
 	return part(root,meshes[k],p,c,rot,glow)
 
 func cyl(root,p,r1,r2,h,c,rot=Vector3.ZERO,sides=10,glow=false):
@@ -332,3 +330,108 @@ func animate(t,dt):
 		if is_instance_valid(h.node): h.node.position.y=h.height+sin(t*1.35+h.phase)*0.15
 	for r in rotators:
 		if is_instance_valid(r): r.rotation.y+=dt*0.24
+
+# 26 planar faces, clipped edges and explicit outward normals.
+func chamfer_mesh(s):
+	var h=s*0.5
+	var b=minf(minf(h.x,h.y),h.z)*0.32
+	var points=[]
+	for x in [-1,1]:
+		for y in [-1,1]:
+			for z in [-1,1]:
+				points.append(Vector3(x*h.x,y*(h.y-b),z*(h.z-b)))
+				points.append(Vector3(x*(h.x-b),y*h.y,z*(h.z-b)))
+				points.append(Vector3(x*(h.x-b),y*(h.y-b),z*h.z))
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x in [-1,0,1]:
+		for y in [-1,0,1]:
+			for z in [-1,0,1]:
+				var n=Vector3(x,y,z)
+				if n==Vector3.ZERO: continue
+				n=n.normalized()
+				var plane=-INF
+				for v in points: plane=maxf(plane,n.dot(v))
+				var face=[]
+				var mid=Vector3.ZERO
+				for v in points:
+					if absf(n.dot(v)-plane)<0.00001:
+						face.append(v)
+						mid+=v
+				if face.size()<3: continue
+				mid/=face.size()
+				var axis=n.cross(Vector3.UP if absf(n.y)<0.9 else Vector3.RIGHT).normalized()
+				var tangent=n.cross(axis)
+				face.sort_custom(func(p,q): return atan2((p-mid).dot(tangent),(p-mid).dot(axis))>atan2((q-mid).dot(tangent),(q-mid).dot(axis)))
+				for i in range(1,face.size()-1):
+					for v in [face[0],face[i],face[i+1]]:
+						st.set_normal(n)
+						st.set_uv(Vector2(v.dot(axis),v.dot(tangent)))
+						st.add_vertex(v)
+	return st.commit()
+
+# Reduce draw submissions without removing individual unit transforms.
+# Keep rotating and hovering subassemblies independent.
+func collect_static(root,node,groups,remove):
+	for child in node.get_children():
+		if child in rotators: continue
+		var animated=false
+		for h in hover_nodes:
+			if child==h.node:
+				animated=true
+				break
+		if animated: continue
+		if child is MeshInstance3D and child.mesh!=null:
+			var m=child.material_override
+			if not groups.has(m): groups[m]=[]
+			groups[m].append(child)
+			remove.append(child)
+		elif child is Node3D and not child is Label3D:
+			collect_static(root,child,groups,remove)
+
+func consolidate(root):
+	var groups={}
+	var remove=[]
+	collect_static(root,root,groups,remove)
+	for m in groups:
+		var verts=PackedVector3Array()
+		var norms=PackedVector3Array()
+		var uvs=PackedVector2Array()
+		var inds=PackedInt32Array()
+		for n in groups[m]:
+			var tr=root.global_transform.affine_inverse()*n.global_transform
+			var normal_basis=tr.basis.inverse().transposed()
+			var mesh=n.mesh
+			for surface in range(mesh.get_surface_count()):
+				var ar=mesh.surface_get_arrays(surface)
+				var start=verts.size()
+				var vs=ar[Mesh.ARRAY_VERTEX]
+				var ns=ar[Mesh.ARRAY_NORMAL]
+				var ts=ar[Mesh.ARRAY_TEX_UV]
+				for i in range(vs.size()):
+					verts.append(tr*vs[i])
+					norms.append((normal_basis*ns[i]).normalized() if ns!=null and ns.size()>i else Vector3.UP)
+					uvs.append(ts[i] if ts!=null and ts.size()>i else Vector2.ZERO)
+				var ix=ar[Mesh.ARRAY_INDEX]
+				if ix!=null and ix.size()>0:
+					for i in ix: inds.append(start+i)
+				else:
+					for i in range(vs.size()): inds.append(start+i)
+		if verts.is_empty(): continue
+		var ar=[]
+		ar.resize(Mesh.ARRAY_MAX)
+		ar[Mesh.ARRAY_VERTEX]=verts
+		ar[Mesh.ARRAY_NORMAL]=norms
+		ar[Mesh.ARRAY_TEX_UV]=uvs
+		ar[Mesh.ARRAY_INDEX]=inds
+		var merged=ArrayMesh.new()
+		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,ar)
+		var instance=MeshInstance3D.new()
+		instance.mesh=merged
+		instance.material_override=m
+		if m is StandardMaterial3D and m.emission_enabled:
+			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(instance)
+	for n in remove:
+		n.get_parent().remove_child(n)
+		n.queue_free()
