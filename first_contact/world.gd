@@ -94,7 +94,6 @@ func setup_lighting():
 	e.ambient_light_color=Color("bccbdf")
 	e.ambient_light_energy=0.30
 	e.ambient_light_sky_contribution=0.0
-	e.reflected_light_source=Environment.REFLECTED_SOURCE_DISABLED
 	e.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	e.fog_enabled=true
 	e.fog_light_color=Color("a9b5c2")
